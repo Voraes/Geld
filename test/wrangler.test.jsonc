@@ -1,0 +1,6 @@
+// Config mínima só para os testes (sem Workers AI, que exige login na Cloudflare)
+{
+  "name": "wpp-bot-gastos-test",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "gastos-test", "database_id": "test" }]
+}

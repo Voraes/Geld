@@ -1,0 +1,8 @@
+# Copie para .dev.vars para rodar localmente com `npm run dev`
+ANTHROPIC_API_KEY=sk-ant-...
+WHATSAPP_TOKEN=EAAG...
+WHATSAPP_PHONE_NUMBER_ID=123456789012345
+WHATSAPP_APP_SECRET=abc123
+WHATSAPP_VERIFY_TOKEN=uma-frase-secreta-qualquer
+OWNER_NUMBER=5511999999999
+DEV_TOKEN=um-token-para-testar-sem-whatsapp

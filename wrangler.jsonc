@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wpp-bot-gastos",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  // Banco SQLite gratuito da Cloudflare. Troque o database_id pelo que o
+  // comando `npx wrangler d1 create gastos` devolver.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gastos",
+      "database_id": "0bcdc648-f90c-46e2-95c5-41fd0127bef8",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Workers AI: usado só para transcrever áudio (Whisper).
+  "ai": { "binding": "AI" },
+
+  "vars": {
+    "CLAUDE_MODEL": "claude-haiku-5-5",
+    "GRAPH_API_VERSION": "v25.0",
+    "TIMEZONE": "America/Sao_Paulo",
+    "BOT_NAME": "Geld"
+  }
+  // Segredos (NÃO coloque aqui, use `npx wrangler secret put NOME`):
+  //   ANTHROPIC_API_KEY, WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID,
+  //   WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, OWNER_NUMBER
+  //   (opcional) DEV_TOKEN  -> libera as rotas /dev/* (ver src/dev.ts)
+}
