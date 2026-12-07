@@ -4,89 +4,73 @@
 
 # Geld
 
-**Controle de gastos pelo WhatsApp, conversando.**
-
-Manda um "gastei 45 no ifood" (ou um áudio, ou a foto da nota) e o Geld anota, organiza
-por categoria, acompanha as parcelas do cartão e te responde quando você quer saber pra onde foi o dinheiro.
+Bot de WhatsApp que eu uso pra controlar meus gastos.
 
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?style=flat-square&logo=cloudflareworkers&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![WhatsApp Cloud API](https://img.shields.io/badge/WhatsApp_Cloud_API-25D366?style=flat-square&logo=whatsapp&logoColor=white)
-![Custo](https://img.shields.io/badge/custo-~US%241%2Fm%C3%AAs-1b5c50?style=flat-square)
 
 </div>
 
----
+Já tentei planilha e uns três apps de finanças diferentes, nunca durou mais de um mês. Como eu
+passo o dia no zap mesmo, resolvi fazer um bot pra isso. Mando texto, áudio ou foto da nota e
+ele registra. Dá pra perguntar quanto gastei no mês, o que ainda tá parcelado, quanto vem na
+fatura, essas coisas.
 
-## Por que
+Uns exemplos do que eu mando pra ele:
 
-Planilha eu nunca mantive, e app de finanças sempre virava mais uma coisa pra abrir. O WhatsApp eu
-abro o dia inteiro. Então o Geld mora lá: é só mandar mensagem do jeito que eu falaria com alguém.
+```
+gastei 45 no ifood
+comprei um fone de 600 em 6x no nubank
+quanto gastei de mercado esse mês?
+o que tenho parcelado ainda?
+quanto vem na fatura de janeiro?
+na vdd o ifood foi 52
+apaga o ultimo
+```
 
-## O que ele faz
-
-| Você manda | O Geld faz |
-|---|---|
-| `gastei 45 no ifood` | Anota R$ 45,00 em *Alimentação fora* |
-| 🎤 *"paguei 120 de luz no pix e 30 de uber ontem"* | Transcreve o áudio e anota os dois gastos |
-| 📷 foto do cupom do mercado | Lê o valor e registra |
-| `comprei um fone de 600 em 6x no nubank` | Cria as 6 parcelas, cada uma na fatura certa |
-| `quanto gastei de mercado esse mês?` | Soma e responde |
-| `me dá um relatório de novembro` | Total, maiores categorias com % e um comentário |
-| `o que tenho parcelado?` / `quanto vem na fatura de janeiro?` | Lista parcelas e fecha a fatura do mês |
-| `na verdade o ifood foi 52` / `apaga o último` | Corrige ou remove o lançamento |
-
-Ele entende linguagem solta ("trinta e cinco conto", "ontem", "3x de 100"), conhece o dia de
-fechamento e vencimento de cada cartão e só responde ao meu número. Mensagem de qualquer outra
-pessoa é ignorada.
+Áudio ele transcreve antes, e foto de cupom ele lê o valor. Só responde pro meu número, o resto
+ele ignora.
 
 ## Como funciona
 
 ```
- WhatsApp ──► Meta Cloud API ──► Cloudflare Worker ──► Claude (entende e chama as ferramentas)
-                                     │   │
-                                     │   └──► Workers AI / Whisper (áudio → texto)
-                                     └──────► D1 / SQLite (gastos, parcelas, cartões)
+WhatsApp ──► Meta Cloud API ──► Cloudflare Worker ──► Claude
+                                    │   │
+                                    │   └──► Workers AI / Whisper (áudio)
+                                    └──────► D1 (SQLite)
 ```
 
-1. A Meta entrega a mensagem no webhook do Worker, que confere a assinatura `X-Hub-Signature-256`
-   e responde `200` na hora. O processamento continua em segundo plano (`ctx.waitUntil`).
-2. Áudio é baixado e transcrito pelo Whisper no Workers AI. Foto vai direto pro modelo.
-3. O modelo recebe a mensagem, um pouco de histórico recente e um conjunto de ferramentas
-   (`registrar_gasto`, `resumo`, `fatura`, `parcelamentos`, `consulta_sql`...). Ele decide o que
-   chamar; o Worker executa no banco e devolve o resultado até sair a resposta final.
-4. A resposta volta pelo WhatsApp, com a formatação do próprio WhatsApp.
+A Meta manda a mensagem pro webhook do Worker. Ele valida a assinatura (`X-Hub-Signature-256`),
+responde 200 na hora e segue processando com `ctx.waitUntil`. O modelo recebe a mensagem, um
+pouco do histórico e um conjunto de tools (`registrar_gasto`, `resumo`, `fatura`,
+`parcelamentos`, `consulta_sql` etc.), e o Worker executa no D1 o que ele pedir.
 
-Alguns detalhes:
+Coisas que deram mais trabalho:
 
-- **Parcelas e fatura.** Uma compra parcelada vira N linhas em `parcelas`, cada uma com o mês em
-  que de fato pesa no bolso. Compra feita depois do fechamento entra na fatura seguinte; os
-  centavos que sobram da divisão vão na primeira parcela.
-- **Relatórios de dois jeitos.** "Quanto gastei" olha a data da compra; "quanto vou pagar" olha o
-  mês da parcela.
-- **Números nunca inventados.** Todo valor da resposta sai de uma consulta. Pra perguntas fora do
-  padrão existe `consulta_sql`, que aceita só um `SELECT` (qualquer coisa que escreva é recusada).
-- **Sem duplicidade.** A Meta às vezes reenvia o mesmo webhook; o id de cada mensagem fica
-  registrado e repetição é descartada.
+- **Parcelas**: compra parcelada vira uma linha por parcela, cada uma no mês em que cai a fatura.
+  Comprou depois do fechamento, vai pra fatura seguinte. Centavo que sobra da divisão fica na
+  primeira.
+- **"Quanto gastei" vs "quanto vou pagar"**: o primeiro olha a data da compra, o segundo o mês da
+  parcela. Parece besteira mas muda muito o número.
+- **consulta_sql**: pra pergunta que não encaixa em nenhuma tool. Só aceita um `SELECT`, qualquer
+  coisa que escreva no banco é barrada.
+- **Webhook duplicado**: a Meta às vezes reenvia a mesma mensagem, então guardo o id e descarto
+  repetida.
+- **Nono dígito**: o `from` de celular brasileiro chega sem o 9, mas a Meta só aceita enviar pro
+  número com o 9. Por isso a resposta vai sempre pro `OWNER_NUMBER`.
 
 ## Custo
 
-| Peça | Serviço | Custo |
-|---|---|---|
-| Servidor | Cloudflare Workers (plano grátis) | R$ 0 |
-| Banco | Cloudflare D1 (grátis até 5 GB) | R$ 0 |
-| Áudio | Workers AI, Whisper (cota grátis diária) | R$ 0 |
-| WhatsApp | Cloud API: 1.000 respostas grátis por mês | R$ 0 |
-| Modelo | Claude Haiku 5.5 | ~US$ 1/mês |
+Praticamente de graça. Workers, D1 e Whisper ficam dentro do plano free da Cloudflare, e a Meta
+dá 1.000 respostas grátis por mês. O único custo é a API da Anthropic: com o Haiku, usando
+bastante (umas 30 mensagens por dia), fica em torno de US$ 1 por mês.
 
-Com uso pesado (umas 30 mensagens por dia) fica em torno de **US$ 1 por mês**.
+## Pra rodar o seu
 
-## Rodando o seu
+Vai precisar de Node 20+, conta na Cloudflare, chave da API da Anthropic e conta de dev na Meta.
 
-Precisa de Node.js 20+, conta na Cloudflare, uma chave da API da Anthropic e uma conta de
-desenvolvedor na Meta. Leva uns 30 a 40 minutos na primeira vez.
-
-### 1. Cloudflare
+**Cloudflare**
 
 ```bash
 npm install
@@ -94,72 +78,69 @@ npx wrangler login
 npx wrangler d1 create gastos
 ```
 
-Troque o `database_id` no [`wrangler.jsonc`](wrangler.jsonc) pelo que o último comando devolver.
-Depois crie as tabelas e publique:
+Coloca o `database_id` que sair no [`wrangler.jsonc`](wrangler.jsonc) e depois:
 
 ```bash
 npm run db:remote
 npm run deploy
 ```
 
-Guarde a URL do Worker (`https://wpp-bot-gastos.<seu-usuario>.workers.dev`).
+**Anthropic**
 
-### 2. Anthropic
-
-Crie uma chave em [console.anthropic.com](https://console.anthropic.com) (vale colocar um limite
-mensal de gasto) e salve no Worker:
+Gera uma chave em [console.anthropic.com](https://console.anthropic.com) e salva:
 
 ```bash
 npx wrangler secret put ANTHROPIC_API_KEY
 ```
 
-### 3. WhatsApp
+**WhatsApp**
 
-1. Em [developers.facebook.com](https://developers.facebook.com), crie um app do tipo **Business**
-   com o produto **WhatsApp**.
-2. Adicione um **número brasileiro** em *WhatsApp → Configuração da API → Adicionar número*. Pode
-   ser um chip pré-pago: ele só precisa receber o SMS de verificação uma vez e não pode estar em
-   uso no WhatsApp normal.
-   > O número de teste que a Meta oferece é americano e hoje é bloqueado para mandar mensagem a
-   > números do Brasil (erro `130497`), então ele não serve.
-3. Cadastre uma forma de pagamento na conta do WhatsApp. Sem isso a conta fica travada (erro
-   `131031`), mesmo que você nunca chegue a pagar nada.
-4. Gere um **token permanente**: em [business.facebook.com](https://business.facebook.com) →
-   *Usuários do sistema*, crie um usuário admin, atribua o app e a conta do WhatsApp e gere um
-   token sem validade com `whatsapp_business_messaging` e `whatsapp_business_management`.
-5. Salve os segredos (cada comando pede o valor):
+Cria um app Business em [developers.facebook.com](https://developers.facebook.com) e adiciona o
+produto WhatsApp. Algumas coisas que me fizeram perder tempo:
+
+- O número de teste que a Meta te dá é americano e não consegue mandar mensagem pra número do
+  Brasil (erro `130497`). Usei um chip pré-pago, que só precisa receber o SMS uma vez. Ele não
+  pode estar em uso no WhatsApp normal.
+- Sem forma de pagamento cadastrada a conta fica travada (erro `131031`), mesmo sem você gastar
+  nada.
+- O token que aparece na tela expira em 24h. Pra ter um permanente, cria um usuário do sistema em
+  [business.facebook.com](https://business.facebook.com), dá acesso ao app e à conta do WhatsApp e
+  gera o token com `whatsapp_business_messaging` e `whatsapp_business_management`.
+
+Aí salva os segredos:
 
 ```bash
-npx wrangler secret put WHATSAPP_TOKEN            # token permanente
-npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID  # id do número (não é o telefone)
-npx wrangler secret put WHATSAPP_APP_SECRET       # Configurações do app → Básico
-npx wrangler secret put WHATSAPP_VERIFY_TOKEN     # uma frase qualquer, você inventa
-npx wrangler secret put OWNER_NUMBER              # seu celular: 55 + DDD + número
+npx wrangler secret put WHATSAPP_TOKEN
+npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID
+npx wrangler secret put WHATSAPP_APP_SECRET
+npx wrangler secret put WHATSAPP_VERIFY_TOKEN
+npx wrangler secret put OWNER_NUMBER
 ```
 
-### 4. Webhook
+`WHATSAPP_PHONE_NUMBER_ID` é o id do número no painel, não o telefone. `WHATSAPP_VERIFY_TOKEN`
+você inventa. `OWNER_NUMBER` é o teu celular com 55 e DDD.
 
-1. Em *WhatsApp → Configuração → Webhook*, use `https://<sua-url>/webhook` e o mesmo
-   `WHATSAPP_VERIFY_TOKEN`. Assine o campo **messages**.
-2. Na tela de configuração de produção, ligue **Assinar webhooks** na conta do número. Sem isso
-   a Meta não repassa as mensagens daquela conta.
-3. Manda um "oi" pro número.
+**Webhook**
 
-Depois vale contar ao bot como são seus cartões ("meu nubank fecha dia 3 e vence dia 10"), pra
-que as parcelas caiam na fatura certa.
+Em *WhatsApp → Configuração*, aponta o webhook pra `https://<sua-url>/webhook` com o mesmo verify
+token e assina o campo `messages`. Também tem que ligar o **Assinar webhooks** da conta na tela de
+configuração de produção, senão a Meta não repassa nada (isso aqui me custou um bom tempo).
+
+Depois é bom falar pro bot como são teus cartões, tipo "meu nubank fecha dia 3 e vence dia 10",
+senão ele chuta que a primeira parcela cai no mês seguinte.
 
 ## Desenvolvimento
 
 ```bash
-npm test            # vitest, com um D1 local de verdade
+npm test
 npm run typecheck
 ```
 
-Pra rodar local, copie `.dev.vars.example` para `.dev.vars`, preencha e rode `npm run db:local` e
-`npm run dev`.
+Os testes das tools rodam contra um D1 local de verdade. Pra rodar o Worker local, copia o
+`.dev.vars.example` pra `.dev.vars`, preenche e roda `npm run db:local` e `npm run dev`.
 
-Com o segredo `DEV_TOKEN` configurado ficam liberadas algumas rotas de manutenção (ver
-[`src/dev.ts`](src/dev.ts)). A mais útil é conversar com o bot sem passar pelo WhatsApp:
+Se configurar o segredo `DEV_TOKEN`, ficam liberadas umas rotas de manutenção em
+[`src/dev.ts`](src/dev.ts). A que eu mais uso é a de conversar com o bot sem passar pelo WhatsApp:
 
 ```bash
 curl -X POST https://<sua-url>/dev/chat \
@@ -167,43 +148,27 @@ curl -X POST https://<sua-url>/dev/chat \
   --data "gastei 32 no uber hoje"
 ```
 
-### Estrutura
-
 ```
 src/
-  index.ts        webhook, filtro do dono, texto / áudio / foto
-  agente.ts       personalidade e loop de ferramentas com o modelo
-  tools.ts        ferramentas: registrar, editar, resumo, parcelas, fatura, SQL
-  dates.ts        datas, fechamento de fatura, divisão de parcelas
-  whatsapp.ts     envio, mídia e verificação de assinatura
-  transcrever.ts  áudio → texto
+  index.ts        webhook, texto / áudio / foto
+  agente.ts       prompt e loop de tools
+  tools.ts        as tools (registrar, resumo, parcelas, fatura, sql...)
+  dates.ts        datas, fatura, divisão de parcelas
+  whatsapp.ts     envio, mídia, assinatura
+  transcrever.ts  whisper
   dev.ts          rotas de manutenção
-migrations/       esquema do banco
-test/             testes
-assets/           ícone (geld.py gera o geld.svg)
+migrations/       schema
+test/
+assets/           ícone
 ```
 
-### Personalizando
-
-- **Nome:** `BOT_NAME` no `wrangler.jsonc`.
-- **Jeito de falar:** a função `personalidade` em [`src/agente.ts`](src/agente.ts).
-- **Categorias:** `CATEGORIAS` em [`src/tools.ts`](src/tools.ts).
-- **Modelo:** `CLAUDE_MODEL`. O Haiku dá conta; o Sonnet responde com mais capricho, mas custa
-  bem mais.
-
-## Seus dados
-
-Tudo fica no seu D1. Pra olhar ou fazer backup:
-
-```bash
-npx wrangler d1 execute gastos --remote --command "SELECT * FROM gastos ORDER BY data DESC LIMIT 20"
-npx wrangler d1 export gastos --remote --output backup.sql
-```
+Nome do bot, modelo e fuso ficam no `wrangler.jsonc`. O jeito de falar tá em
+[`src/agente.ts`](src/agente.ts) e as categorias em [`src/tools.ts`](src/tools.ts).
 
 ## Limitações
 
-- Ele só responde. Mensagem espontânea (tipo um resumo semanal automático) exige template
-  aprovado pela Meta e é cobrada à parte.
-- Áudios de vários minutos podem passar do tempo limite; recado normal vai tranquilo.
-- A memória da conversa é curta (últimas 12 mensagens, até 6 horas), o suficiente pra entender
-  correções como "na verdade foi 50".
+- Só responde, não manda mensagem por conta própria. Pra isso a Meta exige template aprovado e
+  cobra à parte.
+- Áudio de vários minutos pode estourar o tempo limite.
+- Lembra só das últimas 12 mensagens (até 6h atrás). Dá pra corrigir o último gasto, mas não
+  espera que ele lembre de conversa de ontem.
