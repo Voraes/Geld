@@ -4,27 +4,30 @@
     <clipPath id="olhoD"><circle cx="374" cy="318" r="40"/></clipPath>
   </defs>
 
-  <rect width="640" height="640" fill="#0a0a0c"/>
+  <rect width="640" height="640" fill="#f6ecdc"/>
 
-  <g fill="none" stroke="#f7f7f7" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
-    <!-- corpo + tufos -->
-    <path d="M178 556 C168 440 174 334 194 262 C202 232 198 200 184 168 C224 180 252 198 272 224 C302 214 338 214 368 224 C388 198 416 180 456 168 C442 200 438 232 446 262 C466 334 472 440 462 556"/>
-    <!-- olhos -->
-    <circle cx="266" cy="318" r="52"/>
-    <circle cx="374" cy="318" r="52"/>
+  <g transform="translate(320 330) scale(1.16) translate(-320 -330)">
+    <g fill="none" stroke="#24395c" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+      <!-- corpo + tufos (as laterais passam da borda do círculo) -->
+      <path d="M168 720 C162 480 172 340 194 262 C202 232 198 200 184 168 C224 180 252 198 272 224 C302 214 338 214 368 224 C388 198 416 180 456 168 C442 200 438 232 446 262 C468 340 478 480 472 720"/>
+      <!-- olhos -->
+      <circle cx="266" cy="318" r="52"/>
+      <circle cx="374" cy="318" r="52"/>
+      <!-- penas do peito -->
+      <path d="M270 470 L286 484 L302 470" stroke-width="15"/>
+      <path d="M338 470 L354 484 L370 470" stroke-width="15"/>
+      <path d="M304 506 L320 520 L336 506" stroke-width="15"/>
+    </g>
+
     <!-- bico -->
-    <path d="M304 388 L320 410 L336 388" stroke-width="22"/>
-    <!-- penas do peito -->
-    <path d="M270 470 L286 484 L302 470" stroke-width="16"/>
-    <path d="M338 470 L354 484 L370 470" stroke-width="16"/>
-    <path d="M304 506 L320 520 L336 506" stroke-width="16"/>
-  </g>
+    <path d="M304 388 L320 410 L336 388" fill="none" stroke="#f0a032" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- pálpebras caídas (cara de quem não aprovou o gasto) -->
-  <g fill="#f7f7f7">
-    <rect x="220" y="270" width="92" height="44" clip-path="url(#olhoE)"/>
-    <rect x="328" y="270" width="92" height="44" clip-path="url(#olhoD)"/>
-    <circle cx="272" cy="334" r="12"/>
-    <circle cx="380" cy="334" r="12"/>
+    <!-- pálpebras caídas (cara de quem não aprovou o gasto) -->
+    <g fill="#24395c">
+      <rect x="220" y="270" width="92" height="44" clip-path="url(#olhoE)"/>
+      <rect x="328" y="270" width="92" height="44" clip-path="url(#olhoD)"/>
+      <circle cx="272" cy="334" r="12"/>
+      <circle cx="380" cy="334" r="12"/>
+    </g>
   </g>
 </svg>
