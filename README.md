@@ -159,7 +159,7 @@ src/
   dev.ts          rotas de manutenção
 migrations/       schema
 test/
-assets/           ícone
+assets/           ícone (svg + png)
 ```
 
 Nome do bot, modelo e fuso ficam no `wrangler.jsonc`. O jeito de falar tá em
