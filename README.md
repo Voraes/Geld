@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/geld.png" width="160" alt="Geld">
+<img src="assets/geld.svg" width="160" alt="Geld">
 
 # Geld
 
